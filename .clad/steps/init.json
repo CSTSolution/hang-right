@@ -1,0 +1,17 @@
+{
+  "step": "init",
+  "status": "ok",
+  "errors": [],
+  "deviations": ["Ran specs-setup.ts via ExecuteEditorCode path= (scratchpad copy with only EXPECT_PROJECT filled in); saved project in place with project.save()"],
+  "retries": 0,
+  "project_ready": true,
+  "project_path": "/Users/sonhoang/Documents/CST/HangRight/HangRight.esproj",
+  "sik_installed": true,
+  "uikit_installed": true,
+  "blockers": [],
+  "packages_installed": [],
+  "packages_present": ["UIKit 4.0.0", "InteractionKit 4.0.0", "Motion 4.0.0", "Icons? 4.0.0 (4th package, undescribed)"],
+  "readiness": {"targetPlatform": "Spectacles", "camera": "Perspective + DeviceTracking World", "preview": "SPECS 27 / Interactive", "ik_prefab_at_root": true, "isAuthorized": false},
+  "warnings": ["isAuthorized=false: AI generation (SPECS Text-to-3D, image), Remote Service Gateway tokens and publish need Lens Studio sign-in"],
+  "generators": {"blender": "5.2.1 LTS at /Applications/Blender.app (not on PATH)", "node": "v24.22.3", "fast3d_mcp": "reachable", "specs_text_to_3d": "unreachable (signed out)"}
+}
