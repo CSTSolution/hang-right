@@ -17,3 +17,8 @@ Cache/
 
 # Added by Lens Studio (LEAF plugin)
 leaf_plugin_settings.json
+
+# Demo video renders (uploaded to YouTube instead)
+devpost/video/*.mp4
+devpost/video/clips/
+devpost/video/work/

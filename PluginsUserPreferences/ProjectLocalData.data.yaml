@@ -1,8 +1,10 @@
 data:
   externalSources:
+    - 361fc935-3d46-457b-8884-b44eda2672c3: /Applications/Lens Studio.app/Contents/JsPlugins/PresetsRegistry/Assets/Resources/Base.png
     - 4052d560-f3ee-411d-bc2d-586afc35bdd9: /Users/sonhoang/Library/Preferences/Snap/Lens Studio/LibraryComponents/Leaf@4.0.0@57844e94e3d8c5a3290dff10eb6120f1/Leaf.lspkg
     - 638ac481-a597-46af-8fc2-818ee7f19ee9: /Users/sonhoang/Library/Preferences/Snap/Lens Studio/LibraryComponents/Bitmoji 3D@10.0.1@e71db27f6aa484a711598e9f3930dce8/Bitmoji 3D.lsc
     - 6ebbdc59-761d-4985-a247-0946c8f2d47f: /tmp/AiPreviewAgentInteract.lspkg
+    - 6fcbe509-ed5d-40fc-8e5c-4c6454b0d627: /Applications/Lens Studio.app/Contents/JsPlugins/PresetsRegistry/Assets/UberUnlitMaterial/Resources/uber_unlit.graphShader
     - 7a16da3b-1166-436e-9dc7-020fbcb4344c: /tmp/AiPreviewAgentInspect.lspkg
     - fd4038b9-7370-4971-a7c5-f146e5a92426: /Applications/Lens Studio.app/Contents/JsPlugins/PresetsRegistry/Assets/UnlitMaterial/Resources/unlit.graphShader
   spkProductionKeyPath: ""

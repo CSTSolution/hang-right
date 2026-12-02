@@ -66,6 +66,22 @@ Each one can be checked in Lens Studio's preview.
 - Dragging frames from about 1.2 m away relies on far-field pinch; on glasses, fine positioning may feel harder than in the preview (feel unproven).
 - The stand-in wall is a fixed size; real walls vary.
 
+## Version 2 additions
+After trying v1, Son asked for "more feature, more rich, more fun" (Dec 2). The agent proposed these; all values are (default). v1 behaviour stays the default, so done criteria 1-5 keep passing.
+
+- **Layout presets.** Three big chips on the dock in Arrange mode: Row (v1's three frames), Grid (four 40 x 50 cm frames, 2 x 2, 8 cm gaps) and Salon (five mixed frames: 50 x 70, 40 x 50, 30 x 40, 30 x 40, 20 x 25 cm, around the 145 cm centre line). Pinching a chip glides the frames to their new spots over about 0.5 s.
+- **Frame tray.** "Add frame" opens a row of four real sizes (20 x 25, 30 x 40, 40 x 50, 50 x 70 cm). Pinching one drops that frame onto the wall beside the gallery, ready to drag. "Remove" deletes the selected frame. Up to six frames.
+- **Art preview.** A "Preview art" toggle fills every frame with a bright sample artwork, so you see the finished gallery before you drill a hole. "Shuffle art" deals a new set. Art is generated with CLAD's free Snap image generator, kept light and colourful because black shows as transparent.
+- **Sofa guide.** A "Sofa" toggle places a real-size stand-in sofa (about 200 cm wide, back 85 cm high) against the wall under the gallery, plus a guide band 20-25 cm above the sofa back. The band turns green when the lowest frame sits inside it. (Common rule: art hangs 20-25 cm above furniture.)
+- **Gallery opening.** Each "Hung it" gives a short sparkle and a small settle-bounce of the frame. After the last frame the wall's light warms up, the frames glow in one by one with a short synthesised fanfare, and the "Wall done" card becomes "Your gallery is open", showing frames hung, nails marked and "all level".
+
+Done criteria, v2 (each checkable in the preview):
+6. Pinching Grid or Salon moves the gallery into that layout (4 or 5 frames at the listed sizes, centred on 145 cm); pinching Row restores v1's three frames.
+7. "Add frame" then a size adds a frame of that real size to the wall; "Remove" deletes the selected frame; the count never exceeds six.
+8. "Preview art" fills every frame with artwork and turns it off again; "Shuffle art" changes the artwork.
+9. "Sofa" shows the stand-in sofa and the 20-25 cm guide band; the band turns green when the lowest frame's bottom edge is inside it.
+10. Hanging every frame plays the gallery-opening moment and shows "Your gallery is open" with the right number of frames hung.
+
 ## Build notes for CLAD
 - Build for SPECS so it runs and can be demonstrated in Lens Studio's preview. No SPECS device is available.
 - Use Spectacles Interaction Kit (SIK) and UI Kit for all interactions, so they work with the mouse in Interactive Preview and with LEAF.

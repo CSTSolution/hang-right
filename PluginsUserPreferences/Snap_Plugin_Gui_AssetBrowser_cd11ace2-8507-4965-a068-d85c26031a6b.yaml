@@ -1,7 +1,7 @@
 CollapsedEntities:
   type: stringset
   value:
-    size: 228
+    size: 248
     values:
       - ""
       - AiPreviewAgentInspect.lspkg
@@ -72,8 +72,19 @@ CollapsedEntities:
       - AiPreviewAgentInteract.lspkg/package.native
       - AiPreviewAgentInteract.lspkg/package_dependencies.json
       - Bitmoji 3D.lsc
+      - GeneratedImages
+      - GeneratedImages/Art_Arches.png
+      - GeneratedImages/Art_Bauhaus.png
+      - GeneratedImages/Art_Botanic.png
+      - GeneratedImages/Art_Citrus.png
+      - GeneratedImages/Art_Confetti.png
+      - GeneratedImages/Art_Peaks.png
+      - GeneratedImages/Art_Sunrise.png
+      - GeneratedImages/Art_Waves.png
       - GeneratedSFX
       - GeneratedSFX/AttentionPing.wav
+      - GeneratedSFX/GalleryFanfare.wav
+      - GeneratedSFX/HangSparkle.wav
       - GeneratedSFX/HungChime.wav
       - GeneratedSFX/SnapClick.wav
       - GeneratedSFX/WallDone.wav
@@ -210,24 +221,33 @@ CollapsedEntities:
       - Leaf.lspkg/package.native
       - Leaf.lspkg/package_dependencies.json
       - Materials
+      - Materials/Base.png
+      - Materials/HR_ArtUnlit.mat
       - Materials/HR_Unlit.mat
+      - Materials/uber_unlit.graphShader
       - Materials/unlit.graphShader
       - Motion.lspkg/package.native
       - Render
       - Scripts
       - Scripts/HangRight
       - Scripts/HangRight/ControlDock.ts
+      - Scripts/HangRight/GalleryExtras.ts
       - Scripts/HangRight/GalleryMath.ts
       - Scripts/HangRight/HangRightController.ts
       - Scripts/HangRight/ShapeKit.ts
       - Tests
+      - Tests/ArtPreviewScenario.ts
       - Tests/DockReachIKScenario.ts
       - Tests/DragEqualGapScenario.ts
       - Tests/DragLevelSnapScenario.ts
+      - Tests/FrameTrayScenario.ts
+      - Tests/GalleryOpeningScenario.ts
       - Tests/HangRightLeaf.ts
       - Tests/HangerDropSliderScenario.ts
       - Tests/HungItScenario.ts
       - Tests/LeafIndex.ts
+      - Tests/PresetsScenario.ts
+      - Tests/SofaGuideScenario.ts
       - Tests/StartHangingScenario.ts
       - Tests/WallFoundScenario.ts
       - UIKit.lspkg/package.native

@@ -4,6 +4,10 @@
 // snap level / equal gaps) -> Hang (orange nail crosshair + "Nail: N cm from
 // floor" for one frame at a time, "Hung it" to advance) -> Done card.
 //
+// v2 extras (v1 stays the default): layout presets (Row / Grid / Salon), a
+// frame tray (add / remove, up to six), art preview + shuffle, a stand-in sofa
+// with the 20-25 cm guide band, and a gallery-opening celebration.
+//
 // STAND-IN: the wall. On glasses the wall plane and floor come from SPECS world
 // query; in Lens Studio's preview a virtual 300 x 260 cm wall named
 // "StandInWall" is placed 120 cm ahead when the user pinches "Wall found".
@@ -20,19 +24,25 @@ import {ControlDock} from "./ControlDock"
 import {
   CENTER_LINE_CM,
   DEFAULT_DROP_CM,
-  FRAME_SPECS,
   FrameSpec,
   GapInfo,
+  MAX_FRAMES,
+  PresetName,
+  SOFA_BAND,
   WALL_DIST,
   WALL_H,
   WALL_W,
+  besideGallery,
   clampToWall,
   computeGaps,
-  defaultLayout,
+  inSofaBand,
   isLevel,
+  lowestBottom,
   nailHeight,
+  presetLayout,
   snapFrame,
 } from "./GalleryMath"
+import {SofaGuide, SparkleBurst, artFor, makeArtMat} from "./GalleryExtras"
 import {
   bar,
   checkMark,
@@ -50,8 +60,9 @@ import {
 
 const HUNG_CHIME = requireAsset("../../GeneratedSFX/HungChime.wav") as AudioTrackAsset
 const ATTENTION_PING = requireAsset("../../GeneratedSFX/AttentionPing.wav") as AudioTrackAsset
-const WALL_DONE_SFX = requireAsset("../../GeneratedSFX/WallDone.wav") as AudioTrackAsset
 const SNAP_CLICK = requireAsset("../../GeneratedSFX/SnapClick.wav") as AudioTrackAsset
+const SPARKLE_SFX = requireAsset("../../GeneratedSFX/HangSparkle.wav") as AudioTrackAsset
+const FANFARE = requireAsset("../../GeneratedSFX/GalleryFanfare.wav") as AudioTrackAsset
 
 // The preview's tracking origin is the user's eyes; the floor sits this far
 // below. (On glasses this comes from world query's floor plane.)
@@ -62,7 +73,7 @@ const Z_FRAME = 0.4
 const Z_GUIDE = 0.8
 const Z_NAIL = 1.2
 const Z_CARD = 1.6
-const ORDER = {wall: 0, fill: 1, outline: 2, check: 3, guide: 4, tape: 5, nail: 6, text: 7, arrow: 20}
+const ORDER = {wall: 0, art: 1, fill: 2, outline: 3, check: 4, guide: 5, tape: 6, nail: 7, text: 8, arrow: 20}
 
 // Palette (additive display: light and saturated; "dim" = lower alpha).
 const C = {
@@ -83,12 +94,23 @@ const C = {
   label: new vec4(1, 0.97, 0.92, 1),
   caption: new vec4(1, 1, 1, 0.6),
   clear: new vec4(1, 1, 1, 0),
+  selected: new vec4(1, 0.78, 0.35, 1),
+  wallWarm: new vec4(1, 0.86, 0.64, 0.55),
+  glow: new vec4(1, 0.84, 0.32, 1),
+  glowFill: new vec4(1, 0.86, 0.5, 0.42),
+  sparkle: new vec4(1, 0.95, 0.6, 1),
 }
 
 const GUIDE_HOLD_S = 1.0 // guides fade 1 s after release
 const GUIDE_FADE_S = 0.4
 const ARROW_DIST = 70 // cm in front of the eyes
 const PING_COOLDOWN_S = 3
+const GLIDE_S = 0.5 // preset glide
+const DROP_S = 0.4 // a new frame drops onto the wall
+const BOUNCE_S = 0.6 // settle-bounce after "Hung it"
+const GLOW_START_S = 0.4 // gallery opening: first frame glows
+const GLOW_STEP_S = 0.35 // ... then one by one
+const WALL_WARM_S = 1.2
 
 export type HangState = "start" | "arrange" | "hang" | "done"
 
@@ -100,10 +122,18 @@ type FrameView = {
   outlineMat: Material
   fillMat: Material
   check: SceneObject
+  art: SceneObject
+  artMat: Material
+  artTex: Texture | null
+  sizeLabel: SceneObject
   center: vec2
   raw: vec2
   hovered: boolean
+  bounceT: number // < 0 when idle
+  glow: boolean
 }
+
+type Tween = {view: FrameView; from: vec2; to: vec2; t: number; dur: number}
 
 type TickView = {root: SceneObject; mat: Material; span: SceneObject; endL: SceneObject; endR: SceneObject}
 
@@ -114,6 +144,8 @@ export class HangRightController extends BaseScriptComponent {
   attentionCount = 0
   levelSnapped = false
   gapSnapped = false
+  sparkleCount = 0
+  glowCount = 0
 
   private state: HangState = "start"
   private camObj!: SceneObject
@@ -147,6 +179,21 @@ export class HangRightController extends BaseScriptComponent {
 
   private sfx: {[k: string]: AudioComponent} = {}
 
+  // v2
+  private framesRoot!: SceneObject
+  private wallMat!: Material
+  private preset: PresetName = "row"
+  private selected = -1
+  private artOn = false
+  private artDeal = 0
+  private sofa!: SofaGuide
+  private tweens: Tween[] = []
+  private nailSparkle!: SparkleBurst
+  private glowSparkles: SparkleBurst[] = []
+  private celebrateT = -1
+  private doneTitle!: Text
+  private doneDetail!: Text
+
   onAwake(): void {
     // Theme first: UIKit components read it while building their visuals.
     ThemeService.getInstance().setTheme(System3)
@@ -156,8 +203,9 @@ export class HangRightController extends BaseScriptComponent {
 
     this.addSfx("hung", HUNG_CHIME)
     this.addSfx("ping", ATTENTION_PING)
-    this.addSfx("done", WALL_DONE_SFX)
     this.addSfx("snap", SNAP_CLICK)
+    this.addSfx("sparkle", SPARKLE_SFX)
+    this.addSfx("fanfare", FANFARE)
 
     this.dock = new ControlDock(this.getSceneObject(), this.camObj)
     this.dock.onWallFound = () => this.placeWall()
@@ -166,6 +214,12 @@ export class HangRightController extends BaseScriptComponent {
     this.dock.onBack = () => this.back()
     this.dock.onEditLayout = () => this.editLayout()
     this.dock.onDropChange = (cm) => this.setDrop(cm)
+    this.dock.onPreset = (name) => this.applyPreset(name)
+    this.dock.onAddFrame = (spec) => this.addFrame(spec)
+    this.dock.onRemoveFrame = () => this.removeFrame()
+    this.dock.onToggleArt = () => this.setArt(!this.artOn)
+    this.dock.onShuffleArt = () => this.shuffleArt()
+    this.dock.onToggleSofa = () => this.setSofa(!this.sofa.isVisible())
     this.dock.setDropLabel(this.drop)
     this.enter("start")
 
@@ -244,6 +298,50 @@ export class HangRightController extends BaseScriptComponent {
   getOutlineColor(i: number): vec4 {
     return getColor(this.frames[i].outlineMat)
   }
+  // v2 accessors
+  getPreset(): PresetName {
+    return this.preset
+  }
+  isGliding(): boolean {
+    return this.tweens.length > 0
+  }
+  getSelectedIndex(): number {
+    return this.selected
+  }
+  isArtOn(): boolean {
+    return this.artOn
+  }
+  isArtVisible(i: number): boolean {
+    return this.frames[i].art.enabled && this.frames[i].art.isEnabledInHierarchy
+  }
+  getArtName(i: number): string {
+    const t = this.frames[i].artTex
+    return t ? t.name : ""
+  }
+  isSofaOn(): boolean {
+    return this.sofa !== undefined && this.sofa.isVisible()
+  }
+  isSofaBandGreen(): boolean {
+    return this.sofa !== undefined && this.sofa.isGreen()
+  }
+  getSofaBand(): vec2 {
+    return new vec2(SOFA_BAND.lo, SOFA_BAND.hi)
+  }
+  getLowestFrameBottom(): number {
+    return lowestBottom(this.frames.map((f) => f.center), this.frames.map((f) => f.spec))
+  }
+  getDoneTitle(): string {
+    return this.doneTitle ? this.doneTitle.text : ""
+  }
+  getDoneDetail(): string {
+    return this.doneDetail ? this.doneDetail.text : ""
+  }
+  isCelebrating(): boolean {
+    return this.celebrateT >= 0
+  }
+  getWallColor(): vec4 {
+    return getColor(this.wallMat)
+  }
 
   // ─── Flow ─────────────────────────────────────────────────────────────────
   private enter(s: HangState): void {
@@ -263,10 +361,11 @@ export class HangRightController extends BaseScriptComponent {
         break
       }
       case "done":
-        this.dock.setStatus("Wall done", this.doneSummary())
+        this.dock.setStatus("Your gallery is open", this.doneSummary())
         break
     }
     for (const f of this.frames) f.interactable.enabled = s === "arrange"
+    this.dock.setFrameCount(this.frames.length)
     this.refreshFrames()
     this.refreshNail()
     if (this.doneCard) this.doneCard.enabled = s === "done"
@@ -303,16 +402,24 @@ export class HangRightController extends BaseScriptComponent {
 
   private hungIt(): void {
     if (this.state !== "hang") return
-    this.hung[this.order[this.step]] = true
+    const f = this.frames[this.order[this.step]]
+    this.hung[f.index] = true
     this.play("hung")
     this.chimeCount += 1
+    // A little celebration for every frame: sparkle at the nail + settle-bounce.
+    this.nailSparkle.fire(new vec3(f.center.x, nailHeight(f.center.y, f.spec.h, this.drop), Z_NAIL + 0.3))
+    this.play("sparkle")
+    this.sparkleCount += 1
+    f.bounceT = 0
     this.step += 1
     this.arrowShown = false
     if (this.step >= this.frames.length) {
       this.doneText.text = this.doneSummary()
+      this.doneTitle.text = "Wall done"
+      this.doneDetail.text = ""
       this.placeDoneCard()
       this.enter("done")
-      this.play("done")
+      this.startCelebration()
     } else {
       this.enter("hang")
     }
@@ -332,9 +439,10 @@ export class HangRightController extends BaseScriptComponent {
   }
 
   private startOver(): void {
+    this.endCelebration()
     this.hung = this.frames.map(() => false)
-    this.resetLayout()
     this.enter("arrange")
+    this.applyPreset(this.preset)
   }
 
   private setDrop(cm: number): void {
@@ -345,8 +453,144 @@ export class HangRightController extends BaseScriptComponent {
   private doneSummary(): string {
     const n = this.frames.length
     const done = this.hung.filter((h) => h).length
-    const level = isLevel(this.frames.map((f) => f.center))
-    return `${done} of ${n} hung · ${level ? "level" : "not level"}`
+    return `${done} of ${n} hung · ${this.galleryLevel() ? "level" : "not level"}`
+  }
+
+  private galleryLevel(): boolean {
+    return isLevel(this.frames.map((f) => f.center), this.frames.map((f) => f.spec))
+  }
+
+  // ─── v2: presets, tray, art, sofa ─────────────────────────────────────────
+  /** Rebuild the gallery as a preset; frames glide from where they were (~0.5 s). */
+  private applyPreset(name: PresetName): void {
+    if (this.state !== "arrange" || !this.wallRoot) return
+    const p = presetLayout(name)
+    const old = this.frames.map((f) => f.center)
+    for (const f of this.frames) f.root.destroy()
+    this.frames = []
+    this.tweens = []
+    p.specs.forEach((spec, i) => {
+      const v = this.buildFrame(this.framesRoot, spec, i)
+      v.center = old[i] ?? new vec2(0, CENTER_LINE_CM)
+      this.applyFramePos(v)
+      this.frames.push(v)
+      this.tweens.push({view: v, from: v.center, to: p.centers[i], t: 0, dur: GLIDE_S})
+    })
+    this.preset = name
+    this.afterFramesChanged()
+  }
+
+  private addFrame(spec: FrameSpec): void {
+    if (this.state !== "arrange" || this.frames.length >= MAX_FRAMES) return
+    const s = {...spec}
+    const at = besideGallery(this.frames.map((f) => f.center), this.frames.map((f) => f.spec), s)
+    const v = this.buildFrame(this.framesRoot, s, this.frames.length)
+    v.center = new vec2(at.x, Math.min(WALL_H - s.h / 2, at.y + 25))
+    this.applyFramePos(v)
+    this.frames.push(v)
+    this.tweens.push({view: v, from: v.center, to: at, t: 0, dur: DROP_S})
+    this.selected = v.index
+    this.afterFramesChanged()
+  }
+
+  private removeFrame(): void {
+    if (this.state !== "arrange" || this.frames.length <= 1) return
+    const i = this.selected >= 0 && this.selected < this.frames.length ? this.selected : this.frames.length - 1
+    const v = this.frames[i]
+    this.tweens = this.tweens.filter((t) => t.view !== v)
+    v.root.destroy()
+    this.frames.splice(i, 1)
+    this.frames.forEach((f, k) => {
+      f.index = k
+      f.root.name = `FrameOutline_${k}`
+    })
+    this.selected = -1
+    this.afterFramesChanged()
+  }
+
+  private afterFramesChanged(): void {
+    this.hung = this.frames.map(() => false)
+    if (this.selected >= this.frames.length) this.selected = -1
+    for (const f of this.frames) f.interactable.enabled = this.state === "arrange"
+    this.dock.setFrameCount(this.frames.length)
+    this.refreshArt()
+    this.refreshFrames()
+    this.refreshSofa()
+  }
+
+  private setArt(on: boolean): void {
+    this.artOn = on
+    this.dock.setArtOn(on)
+    this.refreshArt()
+    this.refreshFrames()
+  }
+
+  /** Deal a new set: every frame gets a different print than before. */
+  private shuffleArt(): void {
+    this.artDeal += 1 + Math.floor(Math.random() * 7)
+    if (!this.artOn) this.setArt(true)
+    else this.refreshArt()
+  }
+
+  private refreshArt(): void {
+    this.frames.forEach((f, i) => {
+      f.artTex = artFor(this.artDeal, i)
+      f.artMat.mainPass.baseTex = f.artTex
+      f.art.enabled = this.artOn
+      f.sizeLabel.enabled = !this.artOn
+    })
+  }
+
+  private setSofa(on: boolean): void {
+    if (!this.sofa) return
+    this.sofa.setVisible(on)
+    this.dock.setSofaOn(on)
+    this.refreshSofa()
+  }
+
+  private refreshSofa(): void {
+    if (!this.sofa || !this.sofa.isVisible()) return
+    this.sofa.setGreen(inSofaBand(this.getLowestFrameBottom()))
+  }
+
+  // ─── v2: gallery opening ──────────────────────────────────────────────────
+  private startCelebration(): void {
+    this.celebrateT = 0
+    this.glowCount = 0
+    for (const f of this.frames) f.glow = false
+    this.play("fanfare")
+  }
+
+  private endCelebration(): void {
+    this.celebrateT = -1
+    for (const f of this.frames) f.glow = false
+    if (this.wallMat) setColor(this.wallMat, C.wall)
+  }
+
+  private updateCelebration(dt: number): void {
+    if (this.celebrateT < 0) return
+    this.celebrateT += dt
+    const t = this.celebrateT
+    // The wall's light warms up.
+    const k = Math.min(1, t / WALL_WARM_S)
+    setColor(this.wallMat, vec4.lerp(C.wall, C.wallWarm, k * k * (3 - 2 * k)))
+    // Frames glow in one by one, left to right, each with a sparkle.
+    const order = this.frames.map((f) => f.index).sort((a, b) => this.frames[a].center.x - this.frames[b].center.x)
+    while (this.glowCount < order.length && t >= GLOW_START_S + this.glowCount * GLOW_STEP_S) {
+      const f = this.frames[order[this.glowCount]]
+      f.glow = true
+      const sp = this.glowSparkles[this.glowCount % this.glowSparkles.length]
+      sp.fire(new vec3(f.center.x, f.center.y + f.spec.h / 2, Z_NAIL + 0.3))
+      this.glowCount += 1
+      this.refreshFrames()
+    }
+    const allDone = GLOW_START_S + order.length * GLOW_STEP_S + 0.2
+    if (t >= allDone && this.doneTitle.text !== "Your gallery is open") {
+      this.doneTitle.text = "Your gallery is open"
+      const n = this.frames.length
+      this.doneDetail.text = `${n} nail${n === 1 ? "" : "s"} marked · ${this.galleryLevel() ? "all level" : "check level"}`
+    }
+    if (t >= Math.max(allDone, WALL_WARM_S) + 0.1) this.celebrateT = -1 // stays warm and glowing
   }
 
   // ─── Building ─────────────────────────────────────────────────────────────
@@ -354,29 +598,39 @@ export class HangRightController extends BaseScriptComponent {
     // Named so it is obvious in the hierarchy what to replace with world query.
     const wall = obj(this.getSceneObject(), "StandInWall")
     this.wallRoot = wall
-    bar(wall, "WallSurface", 0, WALL_H / 2, WALL_W, WALL_H, 0, makeMat(C.wall), ORDER.wall)
+    this.wallMat = makeMat(C.wall)
+    bar(wall, "WallSurface", 0, WALL_H / 2, WALL_W, WALL_H, 0, this.wallMat, ORDER.wall)
     rectOutline(wall, "WallEdge", WALL_W, WALL_H, 0.6, 0.05, makeMat(C.wallEdge), ORDER.wall)
       .getTransform().setLocalPosition(new vec3(0, WALL_H / 2, 0.05))
     text(wall, "StandInCaption", "STAND-IN WALL · on glasses, world query finds your real wall + floor", 48, 280,
       HorizontalAlignment.Left, C.caption, new vec3(-WALL_W / 2 + 4, 6, 0.2), 500, ORDER.text)
 
-    const framesRoot = obj(wall, "Frames")
-    FRAME_SPECS.forEach((spec, i) => this.frames.push(this.buildFrame(framesRoot, spec, i)))
+    this.sofa = new SofaGuide(wall, Z_GUIDE)
+
+    this.framesRoot = obj(wall, "Frames")
+    presetLayout("row").specs.forEach((spec, i) => this.frames.push(this.buildFrame(this.framesRoot, spec, i)))
     this.hung = this.frames.map(() => false)
 
     this.buildGuides(wall)
     this.buildNail(wall)
     this.buildDoneCard(wall)
+    this.nailSparkle = new SparkleBurst(wall, "HungSparkle", C.sparkle)
+    for (let i = 0; i < MAX_FRAMES; i++) this.glowSparkles.push(new SparkleBurst(wall, `GlowSparkle_${i}`, C.glow, 10))
   }
 
   private buildFrame(parent: SceneObject, spec: FrameSpec, index: number): FrameView {
     const root = obj(parent, `FrameOutline_${index}`, new vec3(0, CENTER_LINE_CM, Z_FRAME))
     const fillMat = makeMat(C.clear)
     const outlineMat = makeMat(C.idle)
-    bar(root, "Fill", 0, 0, spec.w, spec.h, 0, fillMat, ORDER.fill)
-    rectOutline(root, "Outline", spec.w, spec.h, 1, 0.05, outlineMat, ORDER.outline)
-    text(root, "SizeLabel", spec.label, 44, spec.w, HorizontalAlignment.Center, C.caption,
-      new vec3(0, -spec.h / 2 + 3.5, 0.1), 500, ORDER.text)
+    // Art sits inside a light mat border, like a framed print.
+    const artMat = makeArtMat()
+    const m = Math.min(spec.w, spec.h) * 0.12
+    const art = bar(root, "Art", 0, 0, spec.w - 2 * m, spec.h - 2 * m, 0.02, artMat, ORDER.art)
+    art.enabled = false
+    bar(root, "Fill", 0, 0, spec.w, spec.h, 0.04, fillMat, ORDER.fill)
+    rectOutline(root, "Outline", spec.w, spec.h, 1, 0.06, outlineMat, ORDER.outline)
+    const sizeLabel = text(root, "SizeLabel", spec.label, 44, spec.w, HorizontalAlignment.Center, C.caption,
+      new vec3(0, -spec.h / 2 + 3.5, 0.1), 500, ORDER.text).getSceneObject()
     const check = checkMark(root, "HungCheck", 9, 1.4, 0.15, makeMat(C.check), ORDER.check)
     check.enabled = false
 
@@ -391,9 +645,14 @@ export class HangRightController extends BaseScriptComponent {
     it.enableInstantDrag = true
 
     const view: FrameView = {
-      index, spec, root, interactable: it, outlineMat, fillMat, check,
-      center: new vec2(0, CENTER_LINE_CM), raw: new vec2(0, CENTER_LINE_CM), hovered: false,
+      index, spec, root, interactable: it, outlineMat, fillMat, check, art, artMat, artTex: null, sizeLabel,
+      center: new vec2(0, CENTER_LINE_CM), raw: new vec2(0, CENTER_LINE_CM), hovered: false, bounceT: -1, glow: false,
     }
+    it.onTriggerStart.add(() => {
+      if (this.state !== "arrange") return
+      this.selected = view.index
+      this.refreshFrames()
+    })
     it.onHoverEnter.add(() => {
       view.hovered = true
       this.refreshFrames()
@@ -413,7 +672,7 @@ export class HangRightController extends BaseScriptComponent {
     this.levelMat = makeMat(C.guide)
     this.levelGuide = bar(this.guidesRoot, "LevelGuide", 0, CENTER_LINE_CM, WALL_W, 0.5, Z_GUIDE, this.levelMat,
       ORDER.guide)
-    for (let i = 0; i + 1 < FRAME_SPECS.length; i++) {
+    for (let i = 0; i + 1 < MAX_FRAMES; i++) {
       const root = obj(this.guidesRoot, `SpacingTick_${i}`, new vec3(0, 0, Z_GUIDE))
       const mat = makeMat(C.guide)
       this.ticks.push({
@@ -449,16 +708,19 @@ export class HangRightController extends BaseScriptComponent {
     const card = obj(wall, "WallDoneCard", new vec3(0, 215, Z_CARD))
     card.createComponent("Component.Canvas")
     const plate = card.createComponent(RoundedRectangle.getTypeName()) as RoundedRectangle
-    plate.size = new vec2(92, 42)
+    plate.size = new vec2(96, 46)
     plate.cornerRadius = 3
     plate.backgroundColor = new vec4(0.08, 0.1, 0.12, 0.9)
     const content = obj(card, "Content", new vec3(0, 0, 0.6))
-    text(content, "DoneTitle", "Wall done", 130, 88, HorizontalAlignment.Center, C.check, new vec3(0, 11, 0), 800)
-    this.doneText = text(content, "DoneSummary", "", 84, 88, HorizontalAlignment.Center, C.label,
-      new vec3(0, 0.5, 0), 600)
-    const host = obj(content, "StartOverButton", new vec3(0, -11, 0))
+    this.doneTitle = text(content, "DoneTitle", "Wall done", 120, 88, HorizontalAlignment.Center, C.check,
+      new vec3(0, 13, 0), 800)
+    this.doneText = text(content, "DoneSummary", "", 76, 88, HorizontalAlignment.Center, C.label,
+      new vec3(0, 4, 0), 600)
+    this.doneDetail = text(content, "DoneDetail", "", 60, 88, HorizontalAlignment.Center, C.caption,
+      new vec3(0, -3, 0), 600)
+    const host = obj(content, "StartOverButton", new vec3(0, -12.5, 0))
     const b = host.createComponent(Button.getTypeName()) as Button
-    b.size = new vec3(36, 10, 1)
+    b.size = new vec3(34, 8.5, 1)
     text(host, "Label", "Start over", 76, 34, HorizontalAlignment.Center, C.idle, new vec3(0, 0, 0.5), 700)
     b.onTriggerUp.add(() => this.startOver())
     card.enabled = false
@@ -475,7 +737,7 @@ export class HangRightController extends BaseScriptComponent {
 
   // ─── Arrange: drag + snap ─────────────────────────────────────────────────
   private resetLayout(): void {
-    const centers = defaultLayout(this.frames.map((f) => f.spec))
+    const centers = presetLayout(this.preset).centers
     this.frames.forEach((f, i) => {
       f.center = centers[i]
       f.raw = centers[i]
@@ -484,15 +746,29 @@ export class HangRightController extends BaseScriptComponent {
     this.levelSnapped = false
     this.gapSnapped = false
     setColor(this.levelMat, C.guide)
+    this.refreshSofa()
   }
 
   private applyFramePos(f: FrameView): void {
-    f.root.getTransform().setLocalPosition(new vec3(f.center.x, f.center.y, Z_FRAME))
+    let dy = 0
+    let s = 1
+    if (f.bounceT >= 0) {
+      // Settle-bounce: a small dip and a soft overshoot that dies away.
+      const t = f.bounceT
+      const env = Math.exp(-6 * t)
+      dy = -0.9 * Math.sin(11 * t) * env
+      s = 1 + 0.045 * Math.sin(13 * t) * env
+    }
+    const tr = f.root.getTransform()
+    tr.setLocalPosition(new vec3(f.center.x, f.center.y + dy, Z_FRAME))
+    tr.setLocalScale(new vec3(s, s, 1))
   }
 
   private beginDrag(f: FrameView, e: DragInteractorEvent): void {
     if (this.state !== "arrange") return
+    this.tweens = this.tweens.filter((t) => t.view !== f)
     this.dragging = f.index
+    this.selected = f.index
     f.raw = f.center
     this.guideTimer = -1
     this.guideAlpha = 1
@@ -526,6 +802,7 @@ export class HangRightController extends BaseScriptComponent {
     this.applyFramePos(f)
     setColor(this.levelMat, res.levelSnapped ? C.green : C.guide)
     this.drawTicks(res.gaps)
+    this.refreshSofa()
   }
 
   private drawTicks(gaps: GapInfo[]): void {
@@ -558,22 +835,30 @@ export class HangRightController extends BaseScriptComponent {
     for (const f of this.frames) {
       let outline = C.idle
       let fill = C.clear
+      let art = 1
       if (this.state === "arrange" && f.hovered) {
         outline = C.hover
         fill = new vec4(1, 0.93, 0.55, 0.08)
+      } else if (this.state === "arrange" && f.index === this.selected && this.frames.length > 1) {
+        outline = C.selected
       } else if (this.state === "hang" || this.state === "done") {
-        if (this.hung[f.index]) {
+        if (f.glow) {
+          outline = C.glow
+          fill = this.artOn ? new vec4(1, 0.86, 0.5, 0.12) : C.glowFill
+        } else if (this.hung[f.index]) {
           outline = C.hung
-          fill = C.hungFill
+          fill = this.artOn ? C.clear : C.hungFill
         } else if (f.index === active) {
           outline = C.active
           fill = C.activeFill
         } else {
           outline = C.dimmed // 40% in Hang mode
+          art = 0.45
         }
       }
       setColor(f.outlineMat, outline)
       setColor(f.fillMat, fill)
+      setAlpha(f.artMat, art)
       f.check.enabled = this.hung[f.index] === true
     }
   }
@@ -612,6 +897,12 @@ export class HangRightController extends BaseScriptComponent {
   private onUpdate(dt: number): void {
     this.clock += dt
     this.dock.update(dt)
+    this.updateTweens(dt)
+    this.updateCelebration(dt)
+    if (this.nailSparkle) {
+      this.nailSparkle.update(dt)
+      for (const sp of this.glowSparkles) sp.update(dt)
+    }
 
     if (this.guideTimer >= 0 && this.dragging < 0) {
       this.guideTimer -= dt
@@ -624,6 +915,27 @@ export class HangRightController extends BaseScriptComponent {
     }
 
     if (this.state === "hang") this.updateArrow()
+  }
+
+  private updateTweens(dt: number): void {
+    if (this.tweens.length > 0) {
+      for (const tw of this.tweens) {
+        tw.t = Math.min(tw.dur, tw.t + dt)
+        const k = tw.t / tw.dur
+        const e = k * k * (3 - 2 * k) // ease in-out
+        tw.view.center = new vec2(tw.from.x + (tw.to.x - tw.from.x) * e, tw.from.y + (tw.to.y - tw.from.y) * e)
+        tw.view.raw = tw.view.center
+        this.applyFramePos(tw.view)
+      }
+      this.tweens = this.tweens.filter((tw) => tw.t < tw.dur)
+      this.refreshSofa()
+    }
+    for (const f of this.frames) {
+      if (f.bounceT < 0) continue
+      f.bounceT += dt
+      if (f.bounceT >= BOUNCE_S) f.bounceT = -1
+      this.applyFramePos(f)
+    }
   }
 
   /** Point at the nail spot when it is outside the view; chime once when it first goes out. */

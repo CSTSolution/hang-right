@@ -7,9 +7,9 @@ import {findInteractableByName} from "Leaf.lspkg/Interactors/InteractableUtils"
 import {findSceneObjectByName, sleep, waitUntil} from "Leaf.lspkg/Utils/common/Utils"
 import {HangRightController} from "../Scripts/HangRight/HangRightController"
 
-// The dock ignores presses for 0.6 s after it changes step (so one pinch can't
-// press two buttons); wait a little longer than that between steps.
-export const STEP_SETTLE_MS = 900
+// The dock ignores presses for 0.6 s after it changes page, and a different
+// button for 1 s after a press (one gesture = one button); wait longer than that.
+export const STEP_SETTLE_MS = 1200
 
 export function controller(): HangRightController {
   const so = findSceneObjectByName("HangRight")
@@ -67,4 +67,24 @@ export function near(a: number, b: number, tol: number): boolean {
 export function fmt(v: vec2 | vec3): string {
   return v instanceof vec3 ? `(${v.x.toFixed(2)}, ${v.y.toFixed(2)}, ${v.z.toFixed(2)})`
     : `(${v.x.toFixed(2)}, ${v.y.toFixed(2)})`
+}
+
+/** Press a dock button and wait out the dock's one-gesture cooldown. */
+export async function tap(interactor: DefaultLeafInteractor, name: string): Promise<void> {
+  await press(interactor, name)
+  await sleep(STEP_SETTLE_MS)
+}
+
+export function sizes(c: HangRightController): string[] {
+  const out: string[] = []
+  for (let i = 0; i < c.getFrameCount(); i++) {
+    const s = c.getFrameSize(i)
+    out.push(`${s.x}x${s.y}`)
+  }
+  return out
+}
+
+export async function waitGlide(c: HangRightController): Promise<void> {
+  await waitUntil(() => !c.isGliding(), 3000, () => "frames still gliding")
+  await sleep(100)
 }
