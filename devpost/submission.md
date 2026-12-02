@@ -31,7 +31,7 @@ Hanging a gallery wall is a small job that goes wrong in big ways: a tape measur
 ### How we built it
 1. Planned with the Devpost Learn **plan-lens** skill, which produced `devpost/design-brief.md` (one spatial moment, placement in cm, hands, when things show, done criteria).
 2. Built in **Lens Studio 5.25.1** from the SPECS Base Template by a coding agent (Claude Code) with Snap's **CLAD** plugin, working through the **Lens Studio MCP**: the SPECS experience builder, InteractionKit and UIKit for every interaction, CLAD's image generator for the sample art, and its local synth for every sound (no licensed audio).
-3. Checked with **LEAF**: one scenario per done criterion, run in the preview. TODO: final count, e.g. "10 of 10 criterion tests pass".
+3. Checked with **LEAF**: one scenario per done criterion, run in the preview. All 10 criterion tests pass.
 4. Iterated with design notes, not code: a v2 pass added layouts, the frame tray, art preview, the sofa guide and the gallery-opening moment.
 
 ### Challenges we ran into
@@ -59,7 +59,7 @@ lens-studio, snap-specs, clad, lens-studio-mcp, interactionkit, uikit, leaf, typ
 - Repo: https://github.com/sonhoang/hang-right (currently private: make public, or share with testing@devpost.com and jholmes@devpost.com, before the deadline)
 
 ## Video
-TODO: YouTube link (public), under 3 minutes.
+https://youtu.be/Q5_IPO9HkF0 (public, 2:15)
 
 ## Disclosure (pre-existing work)
 Snap's SPECS Base Template and packages (InteractionKit, UIKit, Icons, Motion, Leaf), the CLAD plugin and the Devpost Learn skill pack. Everything in `Assets/` was made during the submission period. See README.

@@ -75,6 +75,17 @@ def caption_filter(caption):
             f"line_spacing=10:x=70:y=h-150+(150-text_h)/2")
 
 
+def side_filter(caption):
+    """Portrait preview clip on the left, caption in a panel on the right."""
+    cap = esc(wrap(caption, 24))
+    return (f",drawbox=x=1090:y=0:w=8:h=ih:color={ACCENT}@0.0:t=fill,"
+            f"drawtext=fontfile='{FONT}':text='LENS STUDIO PREVIEW · SPECS 27':fontcolor={ACCENT}:fontsize=30:"
+            f"x=1130:y=330,"
+            f"drawbox=x=1130:y=380:w=90:h=6:color={ACCENT}:t=fill,"
+            f"drawtext=fontfile='{FONT}':text='{cap}':fontcolor=white:fontsize=64:line_spacing=18:"
+            f"x=1130:y=420")
+
+
 def card_filter(title, sub):
     t, s = esc(title), esc(wrap(sub, 52))
     return (f"drawbox=x=(iw-120)/2:y=330:w=120:h=8:color={ACCENT}:t=fill,"
@@ -100,9 +111,14 @@ def main():
                   "-t", str(dur), "-movflags", "+faststart", str(out)]
         audio_in = ["-itsoffset", "0.5", "-i", str(m4a)]
         if seg["type"] == "clip" and src.exists():
-            vf = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,"
-                  f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color={BG},setsar=1,"
-                  f"tpad=stop_mode=clone:stop_duration={dur}{caption_filter(seg['caption'])}[v];"
+            # Preview recordings come at about 10 fps: interpolate to 30, and let the clip
+            # run its full length (up to 6 s past the narration) so the action finishes.
+            dur = round(max(dur, min(duration(src), said + 6)), 2)
+            common[common.index("-t") + 1] = str(dur)
+            vf = (f"[0:v]minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,"
+                  f"scale=-2:{H}:flags=lanczos,setsar=1,"
+                  f"pad={W}:{H}:180:0:color={BG},"
+                  f"tpad=stop_mode=clone:stop_duration={dur}{side_filter(seg['caption'])}[v];"
                   f"[1:a]apad[a]")
             run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), *audio_in,
                  "-filter_complex", vf, "-map", "[v]", "-map", "[a]", *common])
