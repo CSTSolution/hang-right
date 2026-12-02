@@ -56,7 +56,7 @@ Designing for glasses is mostly about where things live and when they appear: on
 lens-studio, snap-specs, clad, lens-studio-mcp, interactionkit, uikit, leaf, typescript, claude-code
 
 ## Try it out
-- Repo: https://github.com/sonhoang/hang-right (currently private: make public, or share with testing@devpost.com and jholmes@devpost.com, before the deadline)
+- Repo: https://github.com/CSTSolution/hang-right (public)
 
 ## Video
 https://youtu.be/Q5_IPO9HkF0 (public, 2:15)
